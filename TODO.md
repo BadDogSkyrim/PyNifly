@@ -295,7 +295,9 @@ Tails move only by cloth today. A Skyrim-style tail project (`meshes\auxbones\ta
 
 ## Starfield export with no SF properties: set them up, don't export
 
-**Status:** open (Bad Dog, 2026-11-29).
+**Status:** DONE 2026-12-08: `NifExporter.execute` calls `sf_geometry.ensure_sf_geometry_props`
+and stops with an ERROR (no export at all) if it changed anything. TEST_SF_EXPORT_NO_PROPS_*,
+TEST_SF_EXPORT_SOME_WITHOUT_PROPS, TEST_SF_ENSURE_PROPS_THEN_EXPORT.
 
 Exporting a shape to Starfield that has no `pyn_sf_geometry` group (no `mesh_path`; often no
 `chargen_path` / `performance_path` either) makes the values up on the spot and exports with

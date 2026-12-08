@@ -40,6 +40,7 @@ from io_scene_nifly.util.reprobj import ReprObject, ReprObjectCollection
 from io_scene_nifly.nif import controller
 from io_scene_nifly.nif import shader_io
 from io_scene_nifly.nif import pyn_props
+from io_scene_nifly.nif.sf_geometry import ensure_sf_geometry_props
 from .. import test_tools as TT
 from .. import test_tools_bpy as TTB
 from .. import test_nifchecker as CHK

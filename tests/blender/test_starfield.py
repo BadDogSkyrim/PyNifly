@@ -285,6 +285,125 @@ def TEST_SF_WEIGHTS_PER_VERTEX_WARNS():
     assert TT.is_eq(export(0), [], "auto drops nothing")
 
 
+def _fresh_out_dir(name):
+    """An empty tests\\Out\\<name>\\meshes folder; returns the meshes folder."""
+    root = os.path.join(TTB.test_file(r"tests\Out\x.nif"), os.pardir, name)
+    if os.path.exists(root):
+        shutil.rmtree(root)
+    meshes = os.path.join(root, 'meshes')
+    os.makedirs(meshes)
+    return meshes
+
+
+def _files_under(folder):
+    return [os.path.join(d, f) for d, _, fs in os.walk(folder) for f in fs]
+
+
+def _export_sf_refused(outfile):
+    """Export to Starfield, expecting it to stop with the 'Nothing exported' error, which
+    Blender raises when the operator is called from a script."""
+    try:
+        bpy.ops.export_scene.pynifly(filepath=outfile, target_game='SF', intuit_defaults=False)
+    except RuntimeError as e:
+        assert TT.is_true("Nothing exported" in str(e), f"the export says why: {e}")
+        return
+    assert TT.is_true(False, "export stops with an error")
+
+
+@TT.category('STARFIELD', 'GEOMETRY')
+@TT.expect_errors(("Nothing exported",))
+def TEST_SF_EXPORT_NO_PROPS_SETS_THEM_UP():
+    """Starfield export of a shape with no Starfield properties writes nothing: it creates the
+    properties, with the paths export would have made up, and says so, so they can be checked
+    before exporting for real. Export used to make the paths up and write with them."""
+    meshes = _fresh_out_dir("TEST_SF_EXPORT_NO_PROPS_SETS_THEM_UP")
+    outfile = os.path.join(meshes, "cube.nif")
+
+    bpy.ops.mesh.primitive_cube_add()
+    cube = bpy.context.object
+    cube.name = "PropCube"
+    assert TT.is_eq(cube.pyn_sf_geometry.mesh_path, '', "starts with no properties")
+
+    BD.ObjectSelect([cube], active=True)
+    _export_sf_refused(outfile)
+    assert TT.is_eq(_files_under(os.path.dirname(meshes)), [], "nothing written")
+    path = cube.pyn_sf_geometry.mesh_path
+    assert TT.is_true(len(path) == 41 and path.count('\\') == 1,
+                      f"a vanilla-shaped path made: {path!r}")
+
+    BD.ObjectSelect([cube], active=True)
+    bpy.ops.export_scene.pynifly(filepath=outfile, target_game='SF', intuit_defaults=False)
+    shape = pyn.NifFile(outfile).shapes[0]
+    assert TT.is_eq(shape.mesh_path(0), path, "the second export writes at that path")
+    from io_scene_nifly.nif.sf_geometry import resolve_mesh_output_path
+    assert TT.is_true(os.path.isfile(resolve_mesh_output_path(outfile, path)),
+                      "and writes the .mesh")
+
+
+@TT.category('STARFIELD', 'GEOMETRY')
+@TT.expect_errors(("Nothing exported",))
+def TEST_SF_EXPORT_SOME_WITHOUT_PROPS():
+    """One shape without Starfield properties stops the whole export: a nif missing one of its
+    shapes is worse than none. Only the shape without them changes."""
+    meshes = _fresh_out_dir("TEST_SF_EXPORT_SOME_WITHOUT_PROPS")
+    outfile = os.path.join(meshes, "cubes.nif")
+
+    bpy.ops.mesh.primitive_cube_add()
+    has = bpy.context.object
+    has.name = "HasProps"
+    has.pyn_sf_geometry.mesh_path = r"TestMod\HasProps"
+    bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0))
+    lacks = bpy.context.object
+    lacks.name = "LacksProps"
+
+    BD.ObjectSelect([has, lacks], active=True)
+    _export_sf_refused(outfile)
+    assert TT.is_eq(_files_under(os.path.dirname(meshes)), [], "nothing written")
+    assert TT.is_eq(has.pyn_sf_geometry.mesh_path, r"TestMod\HasProps", "existing path kept")
+    assert TT.is_true(lacks.pyn_sf_geometry.mesh_path != '', "the other one gets a path")
+
+
+@TT.category('STARFIELD', 'GEOMETRY')
+@TT.expect_errors(("Nothing exported",))
+def TEST_SF_EXPORT_NO_PROPS_LOD():
+    """Every member of a LOD set gets Starfield properties, each with its own path and slot,
+    hidden LODs too."""
+    meshes = _fresh_out_dir("TEST_SF_EXPORT_NO_PROPS_LOD")
+    outfile = os.path.join(meshes, "rock.nif")
+    lods = []
+    for n, make in [("Rock:LOD0", lambda: bpy.ops.mesh.primitive_uv_sphere_add(radius=10)),
+                    ("Rock:LOD1", lambda: bpy.ops.mesh.primitive_ico_sphere_add(radius=10)),
+                    ("Rock:LOD3", lambda: bpy.ops.mesh.primitive_cube_add(size=10))]:
+        make()
+        bpy.context.object.name = n
+        lods.append(bpy.context.object)
+    lods[2].hide_set(True)
+
+    BD.ObjectSelect(lods[:2], active=True)
+    _export_sf_refused(outfile)
+    assert TT.is_eq(_files_under(os.path.dirname(meshes)), [], "nothing written")
+    paths = [o.pyn_sf_geometry.mesh_path for o in lods]
+    assert TT.is_true(all(paths) and len(set(paths)) == 3, f"three distinct paths: {paths}")
+    assert TT.is_eq([o.pyn_sf_geometry.lod_slot for o in lods], [0, 1, 3], "each LOD's slot")
+
+
+@TT.category('STARFIELD', 'GEOMETRY')
+def TEST_SF_ENSURE_PROPS_THEN_EXPORT():
+    """Scripts and tests call ensure_sf_geometry_props, then export in one go."""
+    meshes = _fresh_out_dir("TEST_SF_ENSURE_PROPS_THEN_EXPORT")
+    outfile = os.path.join(meshes, "cube.nif")
+
+    bpy.ops.mesh.primitive_cube_add()
+    cube = bpy.context.object
+    assert TT.is_eq(ensure_sf_geometry_props([cube]), [cube], "the cube is changed")
+    assert TT.is_eq(ensure_sf_geometry_props([cube]), [], "and only once")
+
+    BD.ObjectSelect([cube], active=True)
+    bpy.ops.export_scene.pynifly(filepath=outfile, target_game='SF', intuit_defaults=False)
+    shape = pyn.NifFile(outfile).shapes[0]
+    assert TT.is_eq(shape.mesh_path(0), cube.pyn_sf_geometry.mesh_path, "written at its path")
+
+
 @TT.category('STARFIELD', 'GEOMETRY')
 def TEST_SF_EXPORT_DEFAULT_FLAGS():
     """A BSGeometry made from a plain Blender mesh gets flags 14, what vanilla uses.
@@ -308,6 +427,7 @@ def TEST_SF_EXPORT_DEFAULT_FLAGS():
     # intuit_defaults=False, as the export dialog does: otherwise the game is guessed from the
     # objects, and plain cubes say Skyrim.
     BD.ObjectSelect([plain, flagged], active=True)
+    ensure_sf_geometry_props(bpy.context.selected_objects)
     bpy.ops.export_scene.pynifly(filepath=outfile, target_game="SF", intuit_defaults=False)
 
     shapes = {s.name: s for s in pyn.NifFile(outfile).shapes}
@@ -703,6 +823,7 @@ def TEST_SF_LOD_NEW():
     n0, n1 = len(lod0.data.vertices), len(lod1.data.vertices)
 
     BD.ObjectSelect([lod0, lod1], active=True)
+    ensure_sf_geometry_props(bpy.context.selected_objects)
     bpy.ops.export_scene.pynifly(filepath=outfile, target_game='SF', intuit_defaults=False)
 
     nif = pyn.NifFile(outfile)
@@ -732,6 +853,7 @@ def TEST_SF_LOD_GAP_FILLS_FORWARD(names):
         objs[n].name = f"Gap:{n}"
 
     BD.ObjectSelect(list(objs.values()), active=True)
+    ensure_sf_geometry_props(bpy.context.selected_objects)
     bpy.ops.export_scene.pynifly(filepath=outfile, target_game='SF', intuit_defaults=False)
 
     shape = pyn.NifFile(outfile).shapes[0]
@@ -775,6 +897,7 @@ def TEST_SF_LOD_SETS_SHARE_PARENT():
         o.hide_set(True)
 
     BD.ObjectSelect(pebble, active=True)
+    ensure_sf_geometry_props(bpy.context.selected_objects)
     bpy.ops.export_scene.pynifly(filepath=outfile, target_game='SF', intuit_defaults=False)
 
     nif = pyn.NifFile(outfile)
@@ -816,6 +939,7 @@ def TEST_SF_LOD_FILE_KEYS():
             p.co.x *= 0.5
 
     BD.ObjectSelect([lod0, lod1, lod2], active=True)
+    ensure_sf_geometry_props(bpy.context.selected_objects)
     bpy.ops.export_scene.pynifly(filepath=outfile, target_game='SF', intuit_defaults=False)
 
     def widths(name):
@@ -2190,6 +2314,7 @@ def TEST_SF_MATERIALS_FLAG_STICKY_ON_EXPORT():
     # intuit_defaults=False mirrors what invoke() does for a dialog-driven export: these
     # settings are the user's authoritative choice, so they persist.
     BD.ObjectSelect([cube], active=True)
+    ensure_sf_geometry_props(bpy.context.selected_objects)
     bpy.ops.export_scene.pynifly(filepath=outfile, target_game="SF",
                                  write_sf_materials=True, intuit_defaults=False)
 
@@ -2272,6 +2397,7 @@ def TEST_SF_MATERIALS_FLAG_STICKY_NO_ROOT():
     assert not cube.pyn_export.is_property_set('write_sf_materials'), "starts unset"
 
     BD.ObjectSelect([cube], active=True)
+    ensure_sf_geometry_props(bpy.context.selected_objects)
     bpy.ops.export_scene.pynifly(filepath=outfile, target_game="SF",
                                  write_sf_materials=True, intuit_defaults=False)
 
@@ -3644,6 +3770,7 @@ def TEST_SF_FACEBONES_FLAG_OFF():
     head.modifiers.new("Armature", 'ARMATURE').object = rig
 
     BD.ObjectSelect([root, head, rig], active=True)
+    ensure_sf_geometry_props(bpy.context.selected_objects)
     bpy.ops.export_scene.pynifly(filepath=outfile, target_game="SF", intuit_defaults=False)
 
     assert TT.is_true(os.path.exists(outfile), "wrote the plain nif")
@@ -3746,6 +3873,7 @@ def TEST_SF_FACEBONES_EXPORT():
     pyn_log.addHandler(cap)
     try:
         BD.ObjectSelect([root, head, arma], active=True)
+        ensure_sf_geometry_props(bpy.context.selected_objects)
         bpy.ops.export_scene.pynifly(filepath=outfile, target_game="SF", intuit_defaults=False)
     finally:
         pyn_log.removeHandler(cap)
@@ -3967,12 +4095,13 @@ def TEST_SF_MESH_NAME_SANITIZE():
     body = TTB.find_shape("Naked_F:0:LOD0")
     assert body is not None, "Imported the LOD0 body mesh"
 
-    # Simulate a freshly-authored shape: clear the recorded meshName so export must autogen
-    # from the object's block name (which contains the illegal ':').
+    # Simulate a freshly-authored shape: clear the recorded meshName so one is generated from
+    # the object's block name (which contains the illegal ':').
     body.pyn_sf_geometry.mesh_path = ''
 
     BD.ObjectSelect(list(bpy.context.scene.objects))
     bpy.context.view_layer.objects.active = body
+    ensure_sf_geometry_props(bpy.context.selected_objects)
     bpy.ops.export_scene.pynifly(filepath=outfile, target_game="SF")
 
     # (a) The generated meshName must be a legal path -- no characters illegal in a Windows
@@ -4487,6 +4616,7 @@ def TEST_SF_MORPH_MESH_MATCH():
     os.makedirs(os.path.dirname(outnif), exist_ok=True)
     BD.ObjectSelect([body])
     bpy.context.view_layer.objects.active = body
+    ensure_sf_geometry_props(bpy.context.selected_objects)
     bpy.ops.export_scene.pynifly(filepath=outnif, target_game="SF")
 
     cp = os.path.join(os.path.dirname(os.path.dirname(outnif)), "morphs", "SplitHead", "chargen", "morph.dat")

@@ -42,6 +42,8 @@ def TEST_SHADER_OUTPUT_NOT_PRINCIPLED(game):
     mat.node_tree.links.new(diffuse.outputs[0], out.inputs['Surface'])
     obj.data.materials.append(mat)
 
+    if game == 'SF':
+        ensure_sf_geometry_props([obj])
     bpy.ops.export_scene.pynifly(filepath=outfile, target_game=game, intuit_defaults=False)
 
     nif = pyn.NifFile(outfile)

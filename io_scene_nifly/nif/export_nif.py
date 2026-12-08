@@ -2714,6 +2714,18 @@ class NifExporter:
         log.info(str(self))
         pynifly.NifFile.clear_log()
 
+        # A Starfield shape without its .mesh path: create the properties and write nothing,
+        # so the paths can be checked before they're used. A nif without one of its shapes
+        # would be worse than none.
+        if self.game == 'SF':
+            from .sf_geometry import ensure_sf_geometry_props
+            created = ensure_sf_geometry_props(self.objects,
+                                               bpy.data.filepath or self.filepath)
+            if created:
+                self.sf_props_created = [o.name for o in created]
+                log.error(sf_props_created_message(self.sf_props_created))
+                return
+
         # BD.game_rotations is a module-level global that get_bone_xform reads to
         # decide whether to apply the pretty-bone Rx rotation. The import path
         # stamps it based on rotate_bones_pretty; export must do the same so that
@@ -2743,10 +2755,17 @@ class NifExporter:
         return NifExporter(filepath, game, scale=scale).export(objects)
 
 
+def sf_props_created_message(names):
+    return (f"Nothing exported. Created Starfield properties on: {', '.join(names)}. "
+            f"Check them in the Starfield Geometry panel, then export again.")
+
+
 def export_report(exporter, max_error):
     """What to tell the user when an export is done, as [(level, message)]: the particular
     problems the exporter found, or, with none, an overall result from the worst level
     logged (max_error)."""
+    if getattr(exporter, 'sf_props_created', None):
+        return [('ERROR', sf_props_created_message(exporter.sf_props_created))]
     out = []
     if len(exporter.objs_unweighted) > 0:
         out.append(('ERROR', f"The following objects have unweighted vertices.See the '*UNWEIGHTED*' vertex group to find them: \n{exporter.objs_unweighted}"))

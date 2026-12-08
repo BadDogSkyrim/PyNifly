@@ -213,6 +213,44 @@ def mesh_name_seed(exporter):
     return bpy.data.filepath or getattr(exporter.nif, 'filepath', '') or ''
 
 
+def sf_shape_members(objects):
+    """The mesh objects a Starfield export of `objects` writes a .mesh for: each mesh, and the
+    rest of its LOD set (hidden ones too: a LOD set exports whole)."""
+    out = []
+    for obj in objects:
+        if obj.type != 'MESH':
+            continue
+        group = lod_group(obj)
+        for o in ([o for o, _ in group] if group else [obj]):
+            if o not in out:
+                out.append(o)
+    return out
+
+
+def ensure_sf_geometry_props(objects, seed_path=None):
+    """Give every Starfield shape among `objects` (and the rest of their LOD sets) the
+    Starfield Geometry properties export needs: a `mesh_path` (a generated vanilla-style
+    <20hex>\\<20hex>) and its `lod_slot`. A shape that already has a `mesh_path` is left alone.
+    Returns the objects it changed.
+
+    Export won't write a shape without them: it calls this and stops, so the made-up paths
+    can be checked first. Scripts and tests call it themselves, then export in one go.
+    `seed_path` seeds the generated names; default the .blend's path (see mesh_name_seed)."""
+    from . import pyn_props
+    seed = seed_path if seed_path is not None else (bpy.data.filepath or '')
+    changed = []
+    for obj in sf_shape_members(objects):
+        grp = pyn_props.get_group(obj, 'pyn_sf_geometry')
+        if grp.mesh_path:
+            continue
+        slots = lod_slots(obj.name)
+        pyn_props.set_group(obj, 'pyn_sf_geometry',
+                            mesh_path=resolve_mesh_name('', obj.name, seed),
+                            lod_slot=slots[0] if slots else 0)
+        changed.append(obj)
+    return changed
+
+
 def resolve_mesh_output_path(nif_filepath, mesh_name):
     """Where to write an external .mesh on export. `mesh_name` is the verbatim BSGeometry
     meshName (no 'geometries\\' root, no '.mesh' extension). The .mesh lives at
@@ -251,8 +289,7 @@ def export_sf_shape(exporter, obj, new_shape, verts, uvs, norms, tris,
         new_shape.add_mesh(m['verts'], m['tris'], m['uvs'], m['norms'])
 
     for i in sorted(set(owners)):
-        members[i]['mesh_name'] = _member_mesh_name(exporter, members[i]['obj'],
-                                                    owners.index(i))
+        members[i]['mesh_name'] = _member_mesh_name(exporter, members[i]['obj'])
     for s, i in enumerate(owners):
         m = members[i]
         new_shape.set_mesh_name(m['mesh_name'], s)
@@ -282,27 +319,23 @@ def export_sf_shape(exporter, obj, new_shape, verts, uvs, norms, tris,
     return resolve_mesh_output_path(exporter.nif.filepath, members[0]['mesh_name'])
 
 
-def _member_mesh_name(exporter, obj, slot):
-    """The .mesh path `obj` writes its geometry to, recorded on it if it was generated."""
+def _member_mesh_name(exporter, obj):
+    """The .mesh path `obj` writes its geometry to, from its Starfield Geometry properties."""
     grp = getattr(obj, 'pyn_sf_geometry', None)
 
     # External .mesh path. The stored mesh_path names a directory (filename comes from the object)
     # or a directory plus a filename (used verbatim, which is how an imported shape writes back to
-    # the .mesh it came from). Empty generates a vanilla-shaped <20hex>\<20hex>. See
-    # pyn/sf_meshpath.py for the rule and why it's one directory deep.
+    # the .mesh it came from). See pyn/sf_meshpath.py for the rule and why it's one directory
+    # deep. It can't be empty: export stops first and creates it (ensure_sf_geometry_props).
     stored = grp.mesh_path if (grp and grp.mesh_path) else ''
+    if not stored:
+        raise RuntimeError(f"{obj.name}: no Starfield .mesh path; export should have stopped "
+                           f"and created one (ensure_sf_geometry_props)")
     try:
         mesh_name = resolve_mesh_name(stored, obj.name, mesh_name_seed(exporter))
     except ValueError as e:
         log.error(f"{obj.name}: {e}")
         raise
-    if not stored:
-        # Nothing was recorded -- either this shape wasn't imported from a Starfield nif, or we
-        # only just recognized this as a Starfield export and the SF geometry props didn't exist.
-        # Record the generated meshName so the path is visible/editable in the SF Geometry panel
-        # and pinned across re-exports (a later .blend rename then can't move the .mesh).
-        from . import pyn_props
-        pyn_props.set_group(obj, 'pyn_sf_geometry', mesh_path=mesh_name, lod_slot=slot)
     # Each '_'-prefixed shape key writes a nif of its own geometry, so it gets a .mesh of its own.
     # The stored path stays the keyless base every key derives from.
     mesh_name = file_key_mesh_name(mesh_name, getattr(exporter, 'file_key', ''))
