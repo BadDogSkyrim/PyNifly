@@ -29,9 +29,7 @@ if str(_pyn_dir) not in sys.path:
 
 from pyn.pynifly import NifFile
 
-# niflytools.py calls logging.basicConfig(level=DEBUG) and niflydll.py sets the
-# pynifly logger to DEBUG during import.  Override both after import so batch
-# scans aren't flooded with warnings and debug messages.
+# Keep batch scans from being flooded with warnings and debug messages.
 logging.getLogger().setLevel(logging.WARNING)
 logging.getLogger("pynifly").setLevel(logging.ERROR)
 

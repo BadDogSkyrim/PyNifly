@@ -34,10 +34,10 @@ if 'PYNIFLY_DEV_ROOT' in os.environ:
     staged = os.path.join(pynifly_dev_root, r"PyNifly\NiflyDLL\staging\NiflyDLL.dll")
     if _interactive_blender() and os.path.exists(staged):
         nifly_path = staged
-    logging.getLogger("pynifly").setLevel(logging.DEBUG)
 else:
     pynifly_addon_path = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-    logging.getLogger("pynifly").setLevel(logging.INFO)
+# The 'pynifly' logger's level belongs to the host (the add-on, a test runner, a script);
+# a library imported lazily mustn't overwrite it.
 
 if nifly_path and os.path.exists(nifly_path):
     if pynifly_dev_path not in sys.path:

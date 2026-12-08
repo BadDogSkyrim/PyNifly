@@ -2060,6 +2060,24 @@ def TEST_INVMARKER_NO_NAME():
     assert TT.is_true("'INV'" in r.stdout, f"named INV: {r.stdout}")
 
 
+def TEST_LIBRARY_LEAVES_LOG_LEVEL():
+    """Loading the library doesn't touch the 'pynifly' logger's level: the host owns it.
+    niflydll set it to DEBUG or INFO on import, and since it's imported lazily, that
+    overwrote what a host such as the furrifier had already set. Run in a separate process,
+    so the import really happens here."""
+    import subprocess
+    script = (
+        "import sys, logging\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "logging.getLogger('pynifly').setLevel(logging.WARNING)\n"
+        "from pyn.pynifly import NifFile\n"
+        "print('LEVEL', logging.getLevelName(logging.getLogger('pynifly').level))\n")
+    addon = os.path.join(os.path.dirname(os.getcwd()), 'io_scene_nifly')
+    r = subprocess.run([sys.executable, '-c', script, addon], capture_output=True, text=True)
+    assert TT.is_eq(r.returncode, 0, f"runs: {r.stderr[-300:]}")
+    assert TT.is_true('LEVEL WARNING' in r.stdout, f"host's level kept: {r.stdout}")
+
+
 def TEST_PYNIFLY_RELOAD():
     """Reloading pyn.pynifly rebuilds every block family, base first, so blocks read after the
     reload are the classes pynifly offers and isinstance holds across families. Reloaded in

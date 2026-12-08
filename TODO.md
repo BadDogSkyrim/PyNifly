@@ -126,7 +126,8 @@ vanilla didn't have. Not urgent (`write_sf_materials` defaults OFF).
 
 ## Logging: stop forcing the `pynifly` logger level from inside the library
 
-**Status:** partially addressed 2026-06-09. Remaining: the dev/prod level toggle.
+**Status:** DONE 2026-12-08: `niflydll` no longer sets the level at all; the add-on
+(`_configure_logging`) and the test runners set it. TEST_LIBRARY_LEAVES_LOG_LEVEL.
 
 **Done:** removed the import-time `logging.basicConfig(encoding='utf-8',
 level=logging.DEBUG)` calls in `io_scene_nifly/nif/connectpoint.py` and
@@ -282,3 +283,27 @@ which rule wins before building.
 ## Far future: animated tails in Starfield
 
 Tails move only by cloth today. A Skyrim-style tail project (`meshes\auxbones\tail`: a behavior, a skeleton and about 320 clips that run alongside the body's) would allow wags and reactions. Starfield's graphs (`.agx`) are plain XML, but its clips (`.af`) are undocumented and PyNifly can't read them, and nobody knows yet if the game reads an edited loose `.agx`. First step if this ever comes up: change a value in a loose human `.agx`, and try to decode the small `tail_boneweights.af`. Notes in the furry-race project memory.
+
+## Starfield export with no SF properties: set them up, don't export
+
+**Status:** open (Bad Dog, 2026-11-29).
+
+Exporting a shape to Starfield that has no `pyn_sf_geometry` group (no `mesh_path`; often no
+`chargen_path` / `performance_path` either) makes the values up on the spot and exports with
+them: `_member_mesh_name` in `nif/sf_geometry.py` generates a vanilla-style `<20hex>` mesh name,
+writes the .mesh/nif, and records it on the object. That works, but the made-up paths are rarely
+the ones wanted, so getting the properties onto a set of objects means a run of throwaway exports
+just to create them, then editing them, then exporting for real.
+
+**Idea:** when a Starfield export finds shapes with none of the SF properties, write nothing:
+create the properties on those shapes (the same defaults it would have used, so the panel shows
+them ready to edit), and report which shapes got them and that they should be checked before
+exporting again. Shapes that already have the properties are unaffected.
+
+**Decided (Bad Dog, 2026-11-29):**
+- One shape without the properties blocks the whole export: a nif written without one of its
+  shapes is worse than no nif.
+- `mesh_path` alone decides. A shape has it or it gets created; no other property is checked.
+- No operator option for the old behaviour. Instead a utility call that creates the properties
+  on given objects (the same defaults the export would make). Users never need it, because the
+  export does it for them; tests and scripts call it before exporting, so they export in one go.
