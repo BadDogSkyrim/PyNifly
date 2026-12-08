@@ -443,6 +443,52 @@ def create_bone(armdata, bone_name, node_xf:Matrix, game:str, scale_factor, roll
     return bone
 
 
+MIN_BONE_LEN = 0.01
+
+
+def fit_bone_lengths(edit_bones, skip=()):
+    """Size each bone by the distance to the child its limb goes on through, for display: the
+    farthest child that has children, else the nearest leaf child. create_bone makes
+    them all BONE_LEN, so hands and faces, with joints a unit or two apart, become a blob.
+    Length is display only; export reads the bone matrices, which this leaves alone (head,
+    direction, roll).
+
+    The distance is straight-line, whatever the direction: a bone points along its node's
+    axis, and with pretty rotations off (the default) that axis is sideways to the limb --
+    Skyrim's children lie along the parent's Z, FO4's along X, the bone along Y. So the tail
+    reaches the child only when the bone happens to point at it. A leaf takes half its
+    parent's length; a lone root keeps its own. Children closer than MIN_BONE_LEN don't count.
+    Must be in edit mode. `skip` names bones to leave as they are (an existing armature's).
+    """
+    def depth(b):
+        n = 0
+        while b.parent:
+            n += 1
+            b = b.parent
+        return n
+
+    lengths = {}
+    for b in sorted(edit_bones, key=depth):
+        # The limb goes on through the farthest child with children of its own. Leaf children
+        # are often helpers next to the joint (FO4's Leg_Thigh_skin sits 0.35 from the thigh,
+        # the calf 30), and so are twist chains (Arm_UpperTwist1, 0.76 from the upper arm).
+        chain = [c for c in b.children if c.children]
+        dists = [d for d in ((c.head - b.head).length for c in chain) if d > MIN_BONE_LEN]
+        if not dists:
+            dists = [d for d in ((c.head - b.head).length for c in b.children)
+                     if d > MIN_BONE_LEN]
+            dists = [min(dists)] if dists else []
+        if dists:
+            length = max(dists)
+        elif b.parent and b.parent.name in lengths:
+            length = lengths[b.parent.name] / 2
+        else:
+            length = b.length
+        if b.name not in skip:
+            b.length = max(length, MIN_BONE_LEN)
+        lengths[b.name] = b.length
+
+
 def best_game_fit(bonelist):
     """ Find the game that best matches the skeleton """
     boneset = set([b.name for b in bonelist])

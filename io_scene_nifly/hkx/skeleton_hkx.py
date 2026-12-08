@@ -217,8 +217,8 @@ class SkeletonArmature():
                 new_bone.parent = parent
             i += 3
             j += 1
-        
-        
+
+        bdefs.fit_bone_lengths(self.arma.data.edit_bones)
         bpy.ops.object.mode_set(mode='OBJECT')
         self.arma.update_from_editmode()
 

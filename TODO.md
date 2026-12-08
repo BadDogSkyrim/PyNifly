@@ -172,6 +172,9 @@ just `logging.getLogger("pynifly").addHandler(logging.NullHandler())`. The app
 
 ## Skeleton import: take rest positions from the file, even with "Create bones" on
 
+**Status:** DONE 2026-12-08: `add_bone_to_arma` uses the file's node for any bone a shapeless
+nif has. TEST_SKEL_REST_FROM_FILE.
+
 With "Create bones" on, the importer replaces the rest position of every bone the file
 has with the reference skeleton's, and poses it from the file. Right for a mesh nif, whose
 bone nodes can sit at bind offsets; wrong for a skeleton nif, whose nodes ARE the rest
@@ -183,6 +186,12 @@ bones" still adds reference bones the file lacks. Mesh imports unchanged. (Agree
 Dog 2026-10-11.)
 
 ## Skeleton import: size each bone to reach its child
+
+**Status:** DONE 2026-12-08: `BD.fit_bone_lengths`, run by nif and HKX skeleton import. A bone
+is as long as the distance to its farthest child that has children (the limb, not a helper or
+twist bone beside the joint), else its nearest leaf child; a leaf is half its parent. No cap,
+display unchanged (Bad Dog). Straight-line distance, since with pretty rotations off (the
+default) bones point sideways to their limbs. TEST_SKEL_BONE_LENGTHS.
 
 Every imported bone is a fixed 5 units long (`BONE_LEN`, `FACEBONE_LEN` = 2 in
 `blender_defs.py`), scaled with the import. On a whole skeleton the hands and face, with joints a

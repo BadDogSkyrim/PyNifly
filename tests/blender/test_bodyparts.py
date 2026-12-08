@@ -1558,6 +1558,52 @@ def TEST_SKEL_REST_FROM_FILE():
                           < 0.0001, f"{n} not turned from its rest: {pb.rotation_quaternion[:]}")
 
 
+def _check_bone_lengths(arma, label):
+    """Bones are sized to the limb, not all 5 long (see BD.fit_bone_lengths)."""
+    bones = arma.data.bones
+    thigh, calf = bones['NPC Thigh.R'], bones['NPC Calf.R']
+    assert TT.is_true(abs(thigh.length - (calf.head_local - thigh.head_local).length) < 0.001,
+                      f"{label}: thigh is as long as the distance to the calf: {thigh.length}")
+    fingers = [b for b in bones if 'Finger' in b.name]
+    assert TT.is_true(fingers and all(b.length < 5 for b in fingers),
+                      f"{label}: finger bones are shorter than the old fixed 5: "
+                      f"{[(b.name, round(b.length, 2)) for b in fingers if b.length >= 5]}")
+    f1, f2 = bones['NPC Finger01.R'], bones['NPC Finger02.R']
+    assert TT.is_true(abs(f2.length - f1.length / 2) < 0.001,
+                      f"{label}: a leaf is half its parent: {f2.length} vs {f1.length}")
+
+
+@TT.category('SKYRIM', 'ARMATURE')
+def TEST_SKEL_BONE_LENGTHS():
+    """Imported bones are sized to reach the next joint of their limb, instead of all being
+    5 long, which made the hands and face a blob of overlapping bones. Length is display
+    only: each bone keeps the file's position and orientation."""
+    testfile = TTB.test_file(r"tests\Skyrim\skeleton_vanilla.nif")
+    nif = pyn.NifFile(testfile)
+    bpy.ops.import_scene.pynifly(filepath=testfile, rename_bones=False)
+    arma = next(a for a in bpy.data.objects if a.type == 'ARMATURE')
+
+    # rename_bones off, so bones carry the file's names.
+    for n, node in nif.nodes.items():
+        if n not in arma.data.bones:
+            continue
+        want = BD.get_bone_blender_xf(BD.transform_to_matrix(node.global_transform),
+                                      nif.game, 1.0)
+        got = arma.data.bones[n].matrix_local
+        assert TT.is_true((got.translation - want.translation).length < 0.0001
+                          and got.to_quaternion().rotation_difference(
+                              want.to_quaternion()).angle < 0.0001,
+                          f"{n}: keeps the file's position and orientation")
+
+    TTB.clear_all()
+    bpy.ops.import_scene.pynifly(filepath=testfile)
+    _check_bone_lengths(next(a for a in bpy.data.objects if a.type == 'ARMATURE'), "nif")
+
+    TTB.clear_all()
+    bpy.ops.import_scene.pynifly_hkx(filepath=TTB.test_file(r"tests\Skyrim\skeleton.hkx"))
+    _check_bone_lengths(next(a for a in bpy.data.objects if a.type == 'ARMATURE'), "hkx")
+
+
 @TT.category('SKYRIMSE', 'BODYPART')
 def TEST_IMPORT_MULTI_OBJECTS():
     """Can import 2 meshes as objects"""

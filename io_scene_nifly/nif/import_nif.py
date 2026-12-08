@@ -2201,6 +2201,25 @@ class NifImporter(BD.Warns):
             return collisions
     
 
+    def fit_bone_lengths(self):
+        """Size the bones of every armature this import built or added to, so each reaches
+        its child (BD.fit_bone_lengths). Bones an armature already had are left alone."""
+        armas = set(self.target_armatures)
+        if self.armature:
+            armas.add(self.armature)
+        existing = set(self.existing_bone_case.values())
+        for arma in armas:
+            if arma is None or arma.name not in bpy.data.objects:
+                continue
+            BD.ObjectSelect([arma], active=True)
+            bpy.ops.object.mode_set(mode='EDIT')
+            try:
+                BD.fit_bone_lengths(arma.data.edit_bones,
+                                    skip=existing if arma in self.preexisting_armatures else ())
+            finally:
+                bpy.ops.object.mode_set(mode='OBJECT')
+
+
     def group_bones(self, armature):
         """For convenience, create armature bone groups."""
         try:
@@ -2612,7 +2631,9 @@ class NifImporter(BD.Warns):
                         if self.controller_mgr:
                             self.controller_mgr.import_bone_animations(self.armature)
     
-            # Gather up any NiNodes that weren't captured any other way 
+            self.fit_bone_lengths()
+
+            # Gather up any NiNodes that weren't captured any other way
             self.import_loose_ninodes(self.nif)
 
             # Import nif-level elements
