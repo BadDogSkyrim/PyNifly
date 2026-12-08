@@ -1522,6 +1522,42 @@ def TEST_SKEL_BEAST_POSE():
         f"Pose finger bone has unit local scale: {rfinger.scale[0]}"
 
 
+@TT.category('SKYRIMSE', 'ARMATURE')
+def TEST_SKEL_REST_FROM_FILE():
+    """A skeleton nif (no shapes) takes its bones' rest positions from its own nodes, even
+    with "Create bones" on. Create bones used to put every bone at the reference skeleton's
+    (male) rest and pose it to the file's, so a female skeleton came in posed away from its
+    own rest."""
+    testfile = TTB.test_file(r"tests\SkyrimSE\skeletonbeast_female.nif")
+    nif = pyn.NifFile(testfile)
+    ref = nif.reference_skel
+
+    def node_loc(n):
+        return BD.transform_to_matrix(n.global_transform).translation
+
+    # The test means something only if the file and the reference disagree.
+    differ = [n for n in nif.nodes if n in ref.nodes and n != nif.rootName
+              and (node_loc(nif.nodes[n]) - node_loc(ref.nodes[n])).length > 0.01]
+    assert TT.is_true(len(differ) > 10, f"female skeleton differs from the reference: {differ}")
+
+    bpy.ops.import_scene.pynifly(filepath=testfile, create_bones=True, rename_bones=False)
+    arma = next(a for a in bpy.data.objects if a.type == 'ARMATURE')
+
+    for n in differ:
+        bone = arma.data.bones[n]
+        assert TT.is_true((bone.head_local - node_loc(nif.nodes[n])).length < 0.0001,
+                          f"{n} rests where the file puts it: {bone.head_local[:]} "
+                          f"!= {node_loc(nif.nodes[n])[:]}")
+        # Posed where the file puts it, and not turned away from its rest. (The pose can
+        # still carry a location: the hands' 0.85 scale can't be a rest, so it goes in the
+        # pose and the fingers are moved to make up for it. TEST_SKEL_BEAST_POSE.)
+        pb = arma.pose.bones[n]
+        assert TT.is_true((pb.head - node_loc(nif.nodes[n])).length < 0.0001,
+                          f"{n} posed where the file puts it: {pb.head[:]}")
+        assert TT.is_true(pb.rotation_quaternion.rotation_difference(Quaternion()).angle
+                          < 0.0001, f"{n} not turned from its rest: {pb.rotation_quaternion[:]}")
+
+
 @TT.category('SKYRIMSE', 'BODYPART')
 def TEST_IMPORT_MULTI_OBJECTS():
     """Can import 2 meshes as objects"""

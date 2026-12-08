@@ -1823,9 +1823,12 @@ class NifImporter(BD.Warns):
         if bone_name in armdata.edit_bones:
             return None
     
-        # Use the transform from the reference skeleton if we're extending bones; 
-        # otherwise use the one in the file.
-        if (self.settings.create_bones and self.reference_skel 
+        # Use the transform from the reference skeleton if we're extending bones;
+        # otherwise use the one in the file. A skeleton nif (no shapes) always uses its own:
+        # its nodes are its rest pose, where a mesh nif's can sit at a bind offset.
+        # Create bones still fills in the bones it lacks from the reference.
+        skeleton_bone = not self.nif.shapes and nifname in self.nif.nodes
+        if (self.settings.create_bones and self.reference_skel and not skeleton_bone
                 and nifname in self.reference_skel.nodes):
             bone_xform = BD.transform_to_matrix(self.reference_skel.nodes[nifname].global_transform)
             bone = BD.create_bone(armdata, bone_name, bone_xform, 
