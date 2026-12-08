@@ -1559,36 +1559,50 @@ def TEST_SKEL_REST_FROM_FILE():
 
 
 def _check_bone_lengths(arma, label):
-    """Bones are sized to the limb, not all 5 long (see BD.fit_bone_lengths)."""
+    """With pretty rotations, a bone touches the farthest child on its axis; one with no
+    child on its axis keeps the standard 5 (see BD.fit_bone_lengths)."""
     bones = arma.data.bones
-    thigh, calf = bones['NPC Thigh.R'], bones['NPC Calf.R']
-    assert TT.is_true(abs(thigh.length - (calf.head_local - thigh.head_local).length) < 0.001,
-                      f"{label}: thigh is as long as the distance to the calf: {thigh.length}")
-    fingers = [b for b in bones if 'Finger' in b.name]
-    assert TT.is_true(fingers and all(b.length < 5 for b in fingers),
-                      f"{label}: finger bones are shorter than the old fixed 5: "
-                      f"{[(b.name, round(b.length, 2)) for b in fingers if b.length >= 5]}")
-    f1, f2 = bones['NPC Finger01.R'], bones['NPC Finger02.R']
-    assert TT.is_true(abs(f2.length - f1.length / 2) < 0.001,
-                      f"{label}: a leaf is half its parent: {f2.length} vs {f1.length}")
+
+    def touches(parent, child):
+        p, c = bones[parent], bones[child]
+        assert TT.is_true((p.tail_local - c.head_local).length < 0.05,
+                          f"{label}: {parent} reaches {child}: "
+                          f"{(p.tail_local - c.head_local).length}")
+
+    touches('NPC Thigh.R', 'NPC Calf.R')
+    touches('NPC Spine2', 'NPC Neck')           # 0.027 off its axis: within tolerance
+    touches('NPC Forearm.R', 'NPC Hand.R')      # the farthest, past both twist bones
+    touches('NPC Finger00.R', 'NPC Finger01.R')
+    for name in ('NPC Pelvis', 'NPC Hand.R', 'NPC Finger02.R'):
+        # Pelvis: thighs and spine all off to the side. Hand: the nearest finger is 0.38
+        # off its axis. Finger02: a leaf.
+        assert TT.is_true(abs(bones[name].length - BD.BONE_LEN) < 0.0001,
+                          f"{label}: {name} keeps the standard length: {bones[name].length}")
 
 
 @TT.category('SKYRIM', 'ARMATURE')
 def TEST_SKEL_BONE_LENGTHS():
-    """Imported bones are sized to reach the next joint of their limb, instead of all being
-    5 long, which made the hands and face a blob of overlapping bones. Length is display
-    only: each bone keeps the file's position and orientation."""
+    """With pretty bone rotations, a connected skeleton looks connected: each bone is
+    stretched to touch the child on its axis. Without them a bone points sideways to its
+    limb, so every bone keeps the standard length. Length is display only: each bone keeps
+    the file's position and orientation."""
     testfile = TTB.test_file(r"tests\Skyrim\skeleton_vanilla.nif")
     nif = pyn.NifFile(testfile)
-    bpy.ops.import_scene.pynifly(filepath=testfile, rename_bones=False)
-    arma = next(a for a in bpy.data.objects if a.type == 'ARMATURE')
 
-    # rename_bones off, so bones carry the file's names.
+    bpy.ops.import_scene.pynifly(filepath=testfile)
+    arma = next(a for a in bpy.data.objects if a.type == 'ARMATURE')
+    odd = [(b.name, b.length) for b in arma.data.bones
+           if abs(b.length - BD.BONE_LEN) > 0.0001 and abs(b.length - BD.FACEBONE_LEN) > 0.0001]
+    assert TT.is_eq(odd, [], "pretty rotations off: every bone is the standard length")
+
+    TTB.clear_all()
+    bpy.ops.import_scene.pynifly(filepath=testfile, rename_bones=False, rotate_bones_pretty=True)
+    arma = next(a for a in bpy.data.objects if a.type == 'ARMATURE')
+    pretty = BD.game_rotations_pretty[BD.game_axes[nif.game]][0]
     for n, node in nif.nodes.items():
         if n not in arma.data.bones:
             continue
-        want = BD.get_bone_blender_xf(BD.transform_to_matrix(node.global_transform),
-                                      nif.game, 1.0)
+        want = BD.transform_to_matrix(node.global_transform) @ pretty
         got = arma.data.bones[n].matrix_local
         assert TT.is_true((got.translation - want.translation).length < 0.0001
                           and got.to_quaternion().rotation_difference(
@@ -1596,11 +1610,12 @@ def TEST_SKEL_BONE_LENGTHS():
                           f"{n}: keeps the file's position and orientation")
 
     TTB.clear_all()
-    bpy.ops.import_scene.pynifly(filepath=testfile)
+    bpy.ops.import_scene.pynifly(filepath=testfile, rotate_bones_pretty=True)
     _check_bone_lengths(next(a for a in bpy.data.objects if a.type == 'ARMATURE'), "nif")
 
     TTB.clear_all()
-    bpy.ops.import_scene.pynifly_hkx(filepath=TTB.test_file(r"tests\Skyrim\skeleton.hkx"))
+    bpy.ops.import_scene.pynifly_hkx(filepath=TTB.test_file(r"tests\Skyrim\skeleton.hkx"),
+                                     rotate_bones_pretty=True)
     _check_bone_lengths(next(a for a in bpy.data.objects if a.type == 'ARMATURE'), "hkx")
 
 

@@ -411,7 +411,7 @@ class ImportHKX(bpy.types.Operator, ImportHelper):
                     parent_bone = arm_data.edit_bones.get(parent_bl)
                     if bone and parent_bone:
                         bone.parent = parent_bone
-            bdefs.fit_bone_lengths(arm_data.edit_bones)
+            bdefs.fit_bone_lengths(arm_data.edit_bones, self.rotate_bones_pretty)
         finally:
             bpy.ops.object.mode_set(mode='OBJECT')
 
@@ -641,7 +641,7 @@ class ImportHKX(bpy.types.Operator, ImportHelper):
                     parent_bone = arm_data.edit_bones.get(parent_bl)
                     if bone and parent_bone:
                         bone.parent = parent_bone
-            bdefs.fit_bone_lengths(arm_data.edit_bones)
+            bdefs.fit_bone_lengths(arm_data.edit_bones, self.rotate_bones_pretty)
         finally:
             bpy.ops.object.mode_set(mode='OBJECT')
 

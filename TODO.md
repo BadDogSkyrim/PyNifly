@@ -187,11 +187,12 @@ Dog 2026-10-11.)
 
 ## Skeleton import: size each bone to reach its child
 
-**Status:** DONE 2026-12-08: `BD.fit_bone_lengths`, run by nif and HKX skeleton import. A bone
-is as long as the distance to its farthest child that has children (the limb, not a helper or
-twist bone beside the joint), else its nearest leaf child; a leaf is half its parent. No cap,
-display unchanged (Bad Dog). Straight-line distance, since with pretty rotations off (the
-default) bones point sideways to their limbs. TEST_SKEL_BONE_LENGTHS.
+**Status:** DONE 2026-12-08 (rule revised the same day with Bad Dog): `BD.fit_bone_lengths`,
+run by nif and HKX skeleton import, and only with pretty bone rotations -- without them a bone
+points sideways to its limb, so no length looks connected. A bone stretches to touch the
+farthest child that lies ahead of it within 0.05 game units of its axis (`AXIS_TOLERANCE`,
+measured: real joints <= 0.027 off, helpers >= 0.069); otherwise it keeps 5 (or 2). No cap,
+display unchanged. Hands keep 5: no finger is on their axis. TEST_SKEL_BONE_LENGTHS.
 
 Every imported bone is a fixed 5 units long (`BONE_LEN`, `FACEBONE_LEN` = 2 in
 `blender_defs.py`), scaled with the import. On a whole skeleton the hands and face, with joints a

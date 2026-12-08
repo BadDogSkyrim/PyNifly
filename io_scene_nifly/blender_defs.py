@@ -446,47 +446,42 @@ def create_bone(armdata, bone_name, node_xf:Matrix, game:str, scale_factor, roll
 MIN_BONE_LEN = 0.01
 
 
-def fit_bone_lengths(edit_bones, skip=()):
-    """Size each bone by the distance to the child its limb goes on through, for display: the
-    farthest child that has children, else the nearest leaf child. create_bone makes
-    them all BONE_LEN, so hands and faces, with joints a unit or two apart, become a blob.
-    Length is display only; export reads the bone matrices, which this leaves alone (head,
-    direction, roll).
+# How far off a bone's axis a child can sit and still count as on it, in game units. Measured
+# on the vanilla Skyrim, FO4 and Starfield skeletons with pretty rotations on: real joints sit
+# at most 0.027 off (Skyrim Spine2 -> Neck), helpers and side branches at least 0.069 (SF
+# Deltoid), FO4's fat bones 0.11-0.2. (C:/tmp/pynifly_updates/axis_children.txt, 2026-12-08.)
+AXIS_TOLERANCE = 0.05
 
-    The distance is straight-line, whatever the direction: a bone points along its node's
-    axis, and with pretty rotations off (the default) that axis is sideways to the limb --
-    Skyrim's children lie along the parent's Z, FO4's along X, the bone along Y. So the tail
-    reaches the child only when the bone happens to point at it. A leaf takes half its
-    parent's length; a lone root keeps its own. Children closer than MIN_BONE_LEN don't count.
-    Must be in edit mode. `skip` names bones to leave as they are (an existing armature's).
+
+def fit_bone_lengths(edit_bones, pretty, scale=1.0, skip=()):
+    """With pretty bone rotations, stretch each bone to touch its child, so a connected
+    skeleton looks connected. A child counts if it lies ahead of the bone, on its axis (within
+    AXIS_TOLERANCE of the line); with several, the farthest (the upper arm reaches the forearm,
+    past the twist bone on the way). A bone with no child on its axis keeps the length
+    create_bone gave it (BONE_LEN, FACEBONE_LEN).
+
+    Without pretty rotations a bone points along its node's Y axis, which is sideways to the
+    limb, so no length would make it look connected: nothing changes.
+
+    Display only: the head, direction and roll stay as they are, and export reads the bone
+    matrices. `scale` is the import scale (Blender units per game unit). Must be in edit mode.
+    `skip` names bones to leave alone (the ones an existing armature already had).
     """
-    def depth(b):
-        n = 0
-        while b.parent:
-            n += 1
-            b = b.parent
-        return n
-
-    lengths = {}
-    for b in sorted(edit_bones, key=depth):
-        # The limb goes on through the farthest child with children of its own. Leaf children
-        # are often helpers next to the joint (FO4's Leg_Thigh_skin sits 0.35 from the thigh,
-        # the calf 30), and so are twist chains (Arm_UpperTwist1, 0.76 from the upper arm).
-        chain = [c for c in b.children if c.children]
-        dists = [d for d in ((c.head - b.head).length for c in chain) if d > MIN_BONE_LEN]
-        if not dists:
-            dists = [d for d in ((c.head - b.head).length for c in b.children)
-                     if d > MIN_BONE_LEN]
-            dists = [min(dists)] if dists else []
-        if dists:
-            length = max(dists)
-        elif b.parent and b.parent.name in lengths:
-            length = lengths[b.parent.name] / 2
-        else:
-            length = b.length
-        if b.name not in skip:
-            b.length = max(length, MIN_BONE_LEN)
-        lengths[b.name] = b.length
+    if not pretty:
+        return
+    tol = AXIS_TOLERANCE * scale
+    for b in edit_bones:
+        if b.name in skip:
+            continue
+        axis = b.vector.normalized()
+        reach = []
+        for c in b.children:
+            off = c.head - b.head
+            along = off.dot(axis)
+            if along > MIN_BONE_LEN and (off - axis * along).length <= tol:
+                reach.append(along)
+        if reach:
+            b.length = max(reach)
 
 
 def best_game_fit(bonelist):

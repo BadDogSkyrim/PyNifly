@@ -218,7 +218,9 @@ class SkeletonArmature():
             i += 3
             j += 1
 
-        bdefs.fit_bone_lengths(self.arma.data.edit_bones)
+        # Bones were built with whatever rotations are current; stretch them only if pretty.
+        bdefs.fit_bone_lengths(self.arma.data.edit_bones,
+                               bdefs.game_rotations is bdefs.game_rotations_pretty)
         bpy.ops.object.mode_set(mode='OBJECT')
         self.arma.update_from_editmode()
 

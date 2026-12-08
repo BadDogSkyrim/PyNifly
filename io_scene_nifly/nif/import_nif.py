@@ -2202,8 +2202,11 @@ class NifImporter(BD.Warns):
     
 
     def fit_bone_lengths(self):
-        """Size the bones of every armature this import built or added to, so each reaches
-        its child (BD.fit_bone_lengths). Bones an armature already had are left alone."""
+        """With pretty bone rotations, stretch the bones of every armature this import built or
+        added to so each touches the child on its axis (BD.fit_bone_lengths). Bones an
+        armature already had are left alone."""
+        if not self.settings.rotate_bones_pretty:
+            return
         armas = set(self.target_armatures)
         if self.armature:
             armas.add(self.armature)
@@ -2214,7 +2217,7 @@ class NifImporter(BD.Warns):
             BD.ObjectSelect([arma], active=True)
             bpy.ops.object.mode_set(mode='EDIT')
             try:
-                BD.fit_bone_lengths(arma.data.edit_bones,
+                BD.fit_bone_lengths(arma.data.edit_bones, True, self.scale,
                                     skip=existing if arma in self.preexisting_armatures else ())
             finally:
                 bpy.ops.object.mode_set(mode='OBJECT')

@@ -4715,11 +4715,8 @@ def TEST_SF_SKELETON_EXTRA_BONES():
     want = [v * HAVOC_SCALE_FACTOR for v in tail_metres]
     assert TT.is_equiv(head.z, want[2], "tail root sits at hip height, in game units", e=0.5)
     assert TT.is_equiv(head.y, want[1], "tail root sits behind the hips", e=0.5)
-    # Bones are sized to their limb (BD.fit_bone_lengths); a leaf is half its parent. A 70x
-    # stretch would show here, and in the cap below.
-    assert TT.is_equiv(tail.length, tail.parent.length / 2,
-                       "the added bone is sized like any other leaf", e=0.01)
-    assert TT.is_true(tail.length < spine.length * 5, f"not stretched: {tail.length}")
+    assert TT.is_equiv(tail.length, spine.length, "the added bone is as long as a vanilla one",
+                       e=0.01)
 
     # The pose gets the same unit conversion, and it must move the bones, not scale them:
     # a pose scale of 70 draws every octahedron 70x too big.
