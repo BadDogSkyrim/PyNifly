@@ -192,7 +192,9 @@ run by nif and HKX skeleton import, and only with pretty bone rotations -- witho
 points sideways to its limb, so no length looks connected. A bone stretches to touch the
 farthest child that lies ahead of it within 0.05 game units of its axis (`AXIS_TOLERANCE`,
 measured: real joints <= 0.027 off, helpers >= 0.069); otherwise it keeps 5 (or 2). No cap,
-display unchanged. Hands keep 5: no finger is on their axis. TEST_SKEL_BONE_LENGTHS.
+display unchanged. Hands keep 5: no finger is on their axis. Bones that aren't limbs
+(`BD.is_skeleton_bone`: roots, COM, cameras, weapons, anim objects, quiver, magic, skin
+helpers) neither stretch nor are reached. TEST_SKEL_BONE_LENGTHS, TEST_SKEL_BONE_LENGTHS_FO4.
 
 Every imported bone is a fixed 5 units long (`BONE_LEN`, `FACEBONE_LEN` = 2 in
 `blender_defs.py`), scaled with the import. On a whole skeleton the hands and face, with joints a

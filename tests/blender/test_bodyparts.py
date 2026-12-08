@@ -1573,9 +1573,9 @@ def _check_bone_lengths(arma, label):
     touches('NPC Spine2', 'NPC Neck')           # 0.027 off its axis: within tolerance
     touches('NPC Forearm.R', 'NPC Hand.R')      # the farthest, past both twist bones
     touches('NPC Finger00.R', 'NPC Finger01.R')
-    for name in ('NPC Pelvis', 'NPC Hand.R', 'NPC Finger02.R'):
+    for name in ('NPC Pelvis', 'NPC Hand.R', 'NPC Finger02.R', 'NPC Root'):
         # Pelvis: thighs and spine all off to the side. Hand: the nearest finger is 0.38
-        # off its axis. Finger02: a leaf.
+        # off its axis. Finger02: a leaf. Root: not a limb, though COM is on its axis 69 out.
         assert TT.is_true(abs(bones[name].length - BD.BONE_LEN) < 0.0001,
                           f"{label}: {name} keeps the standard length: {bones[name].length}")
 
@@ -1611,12 +1611,35 @@ def TEST_SKEL_BONE_LENGTHS():
 
     TTB.clear_all()
     bpy.ops.import_scene.pynifly(filepath=testfile, rotate_bones_pretty=True)
-    _check_bone_lengths(next(a for a in bpy.data.objects if a.type == 'ARMATURE'), "nif")
+    arma = next(a for a in bpy.data.objects if a.type == 'ARMATURE')
+    _check_bone_lengths(arma, "nif")
+    cam = arma.data.bones['CME Camera3rd']
+    assert TT.is_true(abs(cam.length - BD.BONE_LEN) < 0.0001,
+                      f"a camera isn't a limb, though Camera3rd is on its axis: {cam.length}")
 
     TTB.clear_all()
     bpy.ops.import_scene.pynifly_hkx(filepath=TTB.test_file(r"tests\Skyrim\skeleton.hkx"),
                                      rotate_bones_pretty=True)
     _check_bone_lengths(next(a for a in bpy.data.objects if a.type == 'ARMATURE'), "hkx")
+
+
+@TT.category('FO4', 'ARMATURE')
+@TT.expect_errors(("Unknown block type: bhkRagdollSystem",))
+def TEST_SKEL_BONE_LENGTHS_FO4():
+    """FO4, pretty bone rotations: limbs connect; the root bones and skin helpers don't.
+    FO4 names its root bones plain 'Root' and 'COM'."""
+    bpy.ops.import_scene.pynifly(filepath=TTB.test_file(r"tests\FO4\skeleton.nif"),
+                                 rotate_bones_pretty=True)
+    bones = next(a for a in bpy.data.objects if a.type == 'ARMATURE').data.bones
+
+    for parent, child in [('Leg_Thigh.R', 'Leg_Calf.R'), ('SPINE1', 'SPINE2'),
+                          # Neck1_skin is on the neck's axis too, nearer; it's not a limb.
+                          ('Neck', 'HEAD')]:
+        gap = (bones[parent].tail_local - bones[child].head_local).length
+        assert TT.is_true(gap < 0.05, f"{parent} reaches {child}: {gap}")
+    for name in ('COM', 'Root'):
+        assert TT.is_true(abs(bones[name].length - BD.BONE_LEN) < 0.0001,
+                          f"{name} keeps the standard length: {bones[name].length}")
 
 
 @TT.category('SKYRIMSE', 'BODYPART')

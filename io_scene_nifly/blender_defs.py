@@ -452,13 +452,29 @@ MIN_BONE_LEN = 0.01
 # Deltoid), FO4's fat bones 0.11-0.2. (C:/tmp/pynifly_updates/axis_children.txt, 2026-12-08.)
 AXIS_TOLERANCE = 0.05
 
+# Bones that aren't part of the skeleton's limbs: attachment points, cameras, helpers. They
+# never stretch, and no bone stretches to reach them. Matched case-insensitively, as parts of
+# the name; FO4 face bones ('skin_bone_*') fall under 'skin', which is fine: they aren't chained.
+NOT_SKELETON_PARTS = ("npc root", "npc com", "character", "camera", "weapon", "animobject",
+                      "quiver", "magic", "skin", "camtarget")
+# Matched as whole names, case-insensitively: FO4's and Starfield's root bones. As parts they'd
+# catch real bones ('C_Tail_Root').
+NOT_SKELETON_NAMES = ("root", "com")
+
+
+def is_skeleton_bone(name):
+    """False for a bone that's an attachment point, camera or helper rather than a limb."""
+    n = name.lower()
+    return n not in NOT_SKELETON_NAMES and not any(p in n for p in NOT_SKELETON_PARTS)
+
 
 def fit_bone_lengths(edit_bones, pretty, scale=1.0, skip=()):
     """With pretty bone rotations, stretch each bone to touch its child, so a connected
     skeleton looks connected. A child counts if it lies ahead of the bone, on its axis (within
     AXIS_TOLERANCE of the line); with several, the farthest (the upper arm reaches the forearm,
     past the twist bone on the way). A bone with no child on its axis keeps the length
-    create_bone gave it (BONE_LEN, FACEBONE_LEN).
+    create_bone gave it (BONE_LEN, FACEBONE_LEN). Bones that aren't limbs (is_skeleton_bone)
+    neither stretch nor are reached.
 
     Without pretty rotations a bone points along its node's Y axis, which is sideways to the
     limb, so no length would make it look connected: nothing changes.
@@ -471,11 +487,13 @@ def fit_bone_lengths(edit_bones, pretty, scale=1.0, skip=()):
         return
     tol = AXIS_TOLERANCE * scale
     for b in edit_bones:
-        if b.name in skip:
+        if b.name in skip or not is_skeleton_bone(b.name):
             continue
         axis = b.vector.normalized()
         reach = []
         for c in b.children:
+            if not is_skeleton_bone(c.name):
+                continue
             off = c.head - b.head
             along = off.dot(axis)
             if along > MIN_BONE_LEN and (off - axis * along).length <= tol:
