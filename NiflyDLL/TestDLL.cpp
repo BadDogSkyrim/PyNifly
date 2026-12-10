@@ -1268,6 +1268,52 @@ namespace NiflyDLLTests
 			delete[] verts2; delete[] tris2;
 		}
 
+		static float createdStarfieldMeshScale(float extentGameUnits)
+		{
+			/* Create a one-triangle SF BSGeometry whose largest coordinate is
+			   extentGameUnits, serialize it to .mesh bytes, and return the scale field
+			   (after version u32, index count u32, and the u16 indices). */
+			void* nif = createNif("SF", "NiNode", "Scene Root");
+			Vector3 verts[3] = { {0, 0, 0}, {extentGameUnits, 0, 0}, {0, 0, -extentGameUnits * 0.5f} };
+			Vector2 uv[3] = { {0, 0}, {1, 0}, {0, 1} };
+			Vector3 norms[3] = { {0, 1, 0}, {0, 1, 0}, {0, 1, 0} };
+			Triangle tris[1] = { {0, 1, 2} };
+			NiShapeBuf buf{};
+			buf.scale = 1.0f;
+			buf.rotation[0][0] = 1.0f; buf.rotation[1][1] = 1.0f; buf.rotation[2][2] = 1.0f;
+			buf.vertexCount = 3;
+			buf.triangleCount = 1;
+			buf.shaderPropertyID = NO_SHADER_REF;
+			void* geom = createNifShapeFromData(nif, "Tiny", &buf, verts, uv, norms, tris, nullptr);
+			Assert::IsNotNull(geom);
+			setBSGeometryMeshName(nif, geom, 0, "test\\tiny.mesh");
+			int len = saveBSGeometryMeshData(nif, geom, 0, nullptr, 0);
+			std::string saved(len, '\0');
+			saveBSGeometryMeshData(nif, geom, 0, &saved[0], len);
+			uint32_t nIdx;
+			memcpy(&nIdx, saved.data() + 4, 4);
+			float scale;
+			memcpy(&scale, saved.data() + 8 + nIdx * 2, 4);
+			destroy(nif);
+			return scale;
+		}
+
+		TEST_METHOD(StarfieldMeshScaleHeadroom)
+		{
+			/* REGRESSION: a .mesh's scale bounds how far morphs (performance/chargen
+			   morph.dat deltas) can move a vertex before its int16 position overflows.
+			   A scale of extent*1.1 left small pieces (earrings) no room, so large furry
+			   expression morphs flung their top verts. Vanilla picks a power of two,
+			   never below 1.0 (68/68 vanilla jewelry meshes are 1.0). */
+			const float havokScale = 69.969f;
+			// Earring-sized: 0.1 m extent -> 1.0.
+			Assert::AreEqual(1.0f, createdStarfieldMeshScale(0.1f * havokScale), L"Small mesh gets scale 1.0");
+			// Body-sized: 1.63 m extent -> 2.0 (next power of two above extent*margin).
+			Assert::AreEqual(2.0f, createdStarfieldMeshScale(1.63f * havokScale), L"Body mesh gets scale 2.0");
+			// Just under a power of two: margin pushes it to the next one.
+			Assert::AreEqual(4.0f, createdStarfieldMeshScale(1.95f * havokScale), L"Margin respected");
+		}
+
 		TEST_METHOD(CreateStarfieldSkin)
 		{
 			/* UNIT TEST: CREATE a skinned Starfield BSGeometry, save NIF + .mesh, reload, and

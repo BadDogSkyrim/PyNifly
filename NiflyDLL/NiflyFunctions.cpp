@@ -375,8 +375,15 @@ void FillExternalMesh(BSGeometryMesh* mesh, NiVersion& version,
 	// skinned vertex-fetch mishandles the SNORM extreme, flinging the verts across the map when
 	// posed. So carry a safety MARGIN (vanilla bodies use ~2.0 for a ~1.63 max, ~22%); 10%
 	// keeps the max encoded value near 29788, comfortably clear. Precision cost is negligible.
+	//
+	// The scale also bounds MORPHS: morph.dat deltas are added to the decoded positions and
+	// the result must still fit in the int16 range, or verts wrap/clamp toward the origin.
+	// A tight scale left small pieces (earrings at 0.1 m) no room for large expression
+	// morphs. Vanilla always uses a power of two, never below 1.0 (every vanilla jewelry
+	// .mesh is 1.0); do the same, after the margin.
 	const float kScaleMargin = 1.1f;
-	md.scale = (maxCoord > 0.0f) ? (maxCoord / havokScale * kScaleMargin) : 1.0f;
+	const float needed = maxCoord / havokScale * kScaleMargin;
+	md.scale = (needed > 1.0f) ? std::exp2(std::ceil(std::log2(needed))) : 1.0f;
 }
 
 NiShape* PyniflyCreateShape(NifFile* nif,
