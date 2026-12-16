@@ -782,6 +782,45 @@ def TEST_SF_SKIN_EXPORT():
 
 
 @TT.requires_assets('SF')
+def TEST_SF_LOD_SLOT_STAYS_SELECTED():
+    """Reading or writing a BSGeometry's .mesh paths, or saving a slot, leaves the selected LOD
+    slot selected. Geometry is read lazily, so if the path lookup puts slot 0 back, the
+    vertices come from one LOD and the UVs and normals from another."""
+    nif = NifFile(os.path.join(
+        TT.SF_ASSETS, 'meshes', 'actors', 'human_crowd', 'mesh', 'female',
+        'crowd_female_af_md1.nif'))
+    shape = nif.shapes[0]
+    paths = shape.mesh_paths()
+    data = []
+    for p in paths:
+        with open(os.path.join(TT.SF_ASSETS, 'geometries', p + '.mesh'), 'rb') as f:
+            data.append(f.read())
+
+    def read():
+        return list(shape.uvs), list(shape.normals)
+
+    want = []
+    for slot, d in enumerate(data):
+        shape.load_mesh(d, slot)
+        want.append(read())
+    assert want[0][0][:806] != want[3][0], "Fixture: LOD3's UVs aren't just LOD0's first ones"
+
+    between = {
+        'mesh_path': lambda slot: shape.mesh_path(slot),
+        'mesh_paths': lambda slot: shape.mesh_paths(),
+        'set_mesh_name': lambda slot: shape.set_mesh_name(paths[slot], slot),
+        'save_mesh': lambda slot: shape.save_mesh(0),
+    }
+    for name, call in between.items():
+        for slot in range(4):
+            shape.select_mesh(slot)
+            n = len(shape.verts)
+            call(slot)
+            uvs, normals = read()
+            assert len(uvs) == n and uvs == want[slot][0], f"UVs of slot {slot} after {name}()"
+            assert normals == want[slot][1], f"Normals of slot {slot} after {name}()"
+
+
 def TEST_SF_LOD_SLOTS():
     """Starfield LOD slots (pyn layer): copy a vanilla crowd head's four slots into a new
     BSGeometry -- slot 0 from createShapeFromData, the rest from add_mesh, slots 1 and 2

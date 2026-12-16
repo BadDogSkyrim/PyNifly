@@ -697,6 +697,21 @@ def TEST_SF_LOD_IMPORT():
     assert TT.is_eq(len({o.pyn_sf_geometry.mesh_path for o in (lod0, lod12, lod3)}), 3,
                     "three distinct .mesh paths")
 
+    # UVs and normals come from the LOD's own .mesh, not LOD0's.
+    shape = pyn.NifFile(testfile).shapes[0]
+    for slot, o in ((0, lod0), (1, lod12), (3, lod3)):
+        with open(os.path.join(TT.SF_ASSETS, 'geometries', shape.mesh_path(slot) + '.mesh'), 'rb') as f:
+            shape.load_mesh(f.read(), slot)
+        uvs, normals = list(shape.uvs), list(shape.normals)
+        loops = o.data.loops
+        worst = max(max(abs(d.uv[0] - uvs[l.vertex_index][0]), abs(1 - d.uv[1] - uvs[l.vertex_index][1]))
+                    for l, d in zip(loops, o.data.uv_layers.active.data))
+        assert TT.is_true(worst < 0.001, f"{o.name} has its own UVs (worst {worst:.4f})")
+        dots = [cn.vector.dot(Vector(normals[l.vertex_index]).normalized())
+                for l, cn in zip(loops, o.data.corner_normals)]
+        assert TT.is_true(sum(dots) / len(dots) > 0.99,
+                          f"{o.name} has its own normals (mean dot {sum(dots) / len(dots):.3f})")
+
 
 def _sf_slot_meshes(nif_path, shape):
     """Load every LOD slot of a re-read exported shape from the .mesh files written beside the

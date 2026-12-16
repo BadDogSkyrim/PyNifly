@@ -7647,6 +7647,29 @@ static nifly::BSGeometry* asBSGeometry(void* theShape) {
     return nullptr;
 }
 
+// Puts a BSGeometry's selected LOD slot back when it goes out of scope. nifly's path and
+// .mesh save functions step through the slots and end with ReleaseMesh(), which selects slot 0;
+// a caller reading slot 2 would get slot 0's data from then on.
+class KeepSelectedMesh {
+    nifly::BSGeometry* geom;
+    int selected = 0;
+public:
+    explicit KeepSelectedMesh(nifly::BSGeometry* g) : geom(g) {
+        // nifly doesn't expose the selected slot; it's the one GetGeomData() answers with.
+        const nifly::NiGeometryData* current = geom->GetGeomData();
+        for (int i = 0; i < geom->MeshCount(); i++) {
+            if (&geom->SelectMesh((uint8_t)i)->meshData == current) {
+                selected = i;
+                break;
+            }
+        }
+        geom->SelectMesh((uint8_t)selected);
+    }
+    ~KeepSelectedMesh() { geom->SelectMesh((uint8_t)selected); }
+    KeepSelectedMesh(const KeepSelectedMesh&) = delete;
+    KeepSelectedMesh& operator=(const KeepSelectedMesh&) = delete;
+};
+
 // Number of mesh (LOD) slots on a BSGeometry. 0 if the shape isn't a BSGeometry.
 NIFLY_API int getBSGeometryMeshCount(void* theNif, void* theShape) {
     NIFLY_GUARD_BEGIN
@@ -7663,8 +7686,10 @@ NIFLY_API int getBSGeometryMeshPath(void* theNif, void* theShape, int whichMesh,
     NIFLY_GUARD_BEGIN
     NifFile* nif = static_cast<NifFile*>(theNif);
     nifly::NiShape* shape = static_cast<nifly::NiShape*>(theShape);
-    if (!asBSGeometry(theShape)) { if (buflen > 0) buf[0] = 0; return 0; }
+    nifly::BSGeometry* geom = asBSGeometry(theShape);
+    if (!geom) { if (buflen > 0) buf[0] = 0; return 0; }
 
+    KeepSelectedMesh keep(geom);
     std::vector<std::reference_wrapper<std::string>> refs =
         nif->GetExternalGeometryPathRefs(shape);
     if (whichMesh < 0 || whichMesh >= (int)refs.size()) {
@@ -7724,7 +7749,7 @@ NIFLY_API int saveBSGeometryMeshData(void* theNif, void* theShape, int whichMesh
     nifly::BSGeometry* geom = asBSGeometry(theShape);
     if (!geom || whichMesh < 0 || whichMesh >= geom->MeshCount()) return 0;
 
-    geom->SelectMesh((uint8_t)whichMesh);
+    KeepSelectedMesh keep(geom);
     geom->GenerateMeshlets();   // maxVerts=128, maxPrims=128, onlyIfMissing=true
     std::ostringstream stream(std::ios::binary);
     if (!nif->SaveExternalShapeData(shape, stream, (uint8_t)whichMesh)) return 0;
@@ -7748,8 +7773,10 @@ NIFLY_API int setBSGeometryMeshName(void* theNif, void* theShape, int whichMesh,
     NIFLY_GUARD_BEGIN
     NifFile* nif = static_cast<NifFile*>(theNif);
     nifly::NiShape* shape = static_cast<nifly::NiShape*>(theShape);
-    if (!asBSGeometry(theShape)) return 0;
+    nifly::BSGeometry* geom = asBSGeometry(theShape);
+    if (!geom) return 0;
 
+    KeepSelectedMesh keep(geom);
     std::vector<std::reference_wrapper<std::string>> refs =
         nif->GetExternalGeometryPathRefs(shape);
     if (whichMesh < 0 || whichMesh >= (int)refs.size()) return 0;
