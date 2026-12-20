@@ -106,7 +106,6 @@ class NiShader(NiProperty):
         super().__init__(handle=handle, file=file, id=id, properties=properties, parent=parent)
 
         self._textures = None
-        self._texture_map = None
 
     @property
     def parent(self):
@@ -137,9 +136,9 @@ class NiShader(NiProperty):
     def textures(self):
         """The shader's textures by slot name, as a TextureMap. Assigning a slot writes it to
         the nif: `shape.textures['Diffuse'] = r'textures\\foo_d.dds'`."""
-        if self._texture_map is None:
-            self._texture_map = TextureMap(self._read_textures(), self._write_texture)
-        return self._texture_map
+        # A view over the cached textures, made anew each time: kept on the shader, its writer
+        # would be a reference cycle that outlives NifFile.close().
+        return TextureMap(self._read_textures(), self._write_texture)
 
     def _read_textures(self):
         """The shader block's textures as a plain dict, read once and cached."""

@@ -464,6 +464,7 @@ def TEST_CLOSE():
         with NifFile(testfile) as nif:
             shape = nif.shapes[0]
             assert shape.verts and shape.shader is not None
+            assert shape.textures['Diffuse']     # reading textures once made a cycle of its own
             assert nif.nodes and nif.root is not None
         assert nif._handle is None, "native nif not freed"
         del nif, shape
