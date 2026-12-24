@@ -2020,6 +2020,69 @@ def TEST_FACEBONES_RENAME():
     assert 'skin_bone_R_Dimple' in nif2.shapes[0].bone_names, f"Expected game bone names, got {nif2.shapes[0].bone_names[0:10]}"
  
 
+def _weights_by_position(shape, ndigits=2):
+    """{rounded vertex position: {bone: weight}} for a skinned pyn shape. Export can reorder or
+    split vertices, so a nif written from an imported mesh is compared by position."""
+    per_vert = {}
+    for bone, lst in shape.bone_weights.items():
+        for vi, w in lst:
+            if w > 0:
+                per_vert.setdefault(vi, {})[bone] = w
+    return {tuple(round(c, ndigits) for c in shape.verts[vi]): w for vi, w in per_vert.items()}
+
+
+@TT.category('FO4', 'FACEBONES')
+@TT.expect_errors(("Unknown block type: NiBinaryExtraData",))
+def TEST_FACEBONES_PLAIN_NIF_HAS_NO_FACE_BONES():
+    """The plain nif of a facebones pair skins only to skeleton bones. Face-bone weights are
+    dropped before the 4 bone slots are chosen, so they can't crowd the skeleton bones out; the
+    rest are renormalized; a vertex weighted to face bones only goes to the nearest non-face
+    ancestor (HEAD). The _faceBones nif keeps the face-bone weights it had."""
+    testfile = TTB.test_file(r"tests\FO4\BaseFemaleHead_faceBones.nif")
+    outfile = TTB.test_file(r"tests\Out\TEST_FACEBONES_PLAIN_NIF_HAS_NO_FACE_BONES.nif", output=1)
+    outfile_fb = TTB.test_file(
+        r"tests\Out\TEST_FACEBONES_PLAIN_NIF_HAS_NO_FACE_BONES_faceBones.nif", output=1)
+
+    bpy.ops.import_scene.pynifly(filepath=testfile, import_animations=False)
+    head = TTB.find_shape("BaseFemaleHead_faceBones:0")
+    bpy.ops.object.select_all(action='DESELECT')
+    head.select_set(True)
+    bpy.ops.export_scene.pynifly(filepath=outfile, target_game='FO4')
+
+    src = _weights_by_position(pyn.NifFile(testfile).shapes[0])
+    plain_shape = pyn.NifFile(outfile).shapes[0]
+    plain = _weights_by_position(plain_shape)
+    fb = _weights_by_position(pyn.NifFile(outfile_fb).shapes[0])
+
+    face_bones = [b for b in plain_shape.bone_names if BD.is_facebone(b)]
+    assert TT.is_eq(face_bones, [], "the plain nif lists no skin_bone_* bones")
+    bad_sums = [p for p, w in plain.items() if abs(sum(w.values()) - 1.0) > 0.01]
+    assert TT.is_eq(len(bad_sums), 0, "every plain vertex's weights sum to 1")
+
+    # A vertex that shares its 4 slots between HEAD and face bones gets HEAD 1.0 in the plain
+    # nif, as vanilla's BaseFemaleHead.nif has it.
+    shared = [p for p, w in src.items()
+              if 'HEAD' in w and len(w) == 4
+              and all(b == 'HEAD' or BD.is_facebone(b) for b in w)]
+    assert TT.is_true(shared, "the fixture has vertices where face bones share HEAD's slots")
+    assert TT.is_eq([plain[p] for p in shared if plain.get(p) != {'HEAD': 1.0}], [],
+                    "those vertices are HEAD 1.0 in the plain nif")
+
+    # A vertex weighted to face bones only is folded into HEAD, not left unweighted.
+    face_only = [p for p, w in src.items() if all(BD.is_facebone(b) for b in w)]
+    assert TT.is_true(face_only, "the fixture has face-only vertices")
+    assert TT.is_eq([p for p in face_only if p not in plain], [],
+                    "every face-only vertex is weighted in the plain nif")
+    assert TT.is_eq({b for p in face_only for b in plain[p]}, {'HEAD'},
+                    "face-only vertices fold into HEAD")
+
+    # The _faceBones nif is unchanged: it keeps its face-bone weights.
+    changed = [p for p, w in src.items()
+               if p not in fb or set(fb[p]) != set(w)
+               or any(abs(fb[p][b] - w[b]) > 0.01 for b in w)]
+    assert TT.is_eq(len(changed), 0, "the _faceBones nif keeps the weights it was imported with")
+
+
 @TT.category('FO4', 'ARMATURE')
 @TT.expect_errors(("Could not find materials file",))
 def TEST_CUSTOM_BONES():

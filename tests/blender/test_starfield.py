@@ -3763,6 +3763,92 @@ def TEST_OBJECTSELECT_REPORTS_FAILURE():
 
 
 @TT.category('STARFIELD')
+def TEST_SF_FACEBONES_PLAIN_NIF_HAS_NO_FACE_BONES():
+    """The plain nif of a Starfield facebones pair skins only to skeleton bones: face-bone weights
+    are dropped before the influences are chosen, the rest renormalized, and a vertex weighted to
+    face bones only goes to the nearest non-face ancestor. Five FSF hairs (Bob_M, Cropped_M...)
+    shipped plain nifs skinned to 21-26 faceBone_* bones. The _faceBones nif keeps them."""
+    outfile = TTB.test_file(r"tests\Out\TEST_SF_FACEBONES_PLAIN_NIF_HAS_NO_FACE_BONES\meshes\hair.nif",
+                            output=True)
+    outfile_fb = TTB.test_file(
+        r"tests\Out\TEST_SF_FACEBONES_PLAIN_NIF_HAS_NO_FACE_BONES\meshes\hair_faceBones.nif",
+        output=True)
+    os.makedirs(os.path.dirname(outfile), exist_ok=True)
+
+    root = bpy.data.objects.new("HairRoot", None)
+    bpy.context.scene.collection.objects.link(root)
+    root['pynRoot'] = True
+
+    # C_Head with the face rig under it, as in the vanilla Starfield facebones skeleton.
+    face = ['faceBone_C_Chin', 'faceBone_L_Cheek', 'faceBone_R_Cheek',
+            'faceBone_L_EarMaster', 'faceBone_R_EarMaster', 'faceBone_C_NoseRidge']
+    data = bpy.data.armatures.new("HairRigData")
+    rig = bpy.data.objects.new("HairRig", data)
+    bpy.context.scene.collection.objects.link(rig)
+    rig.parent = root
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    neck = data.edit_bones.new('C_Neck')
+    neck.head, neck.tail = (0, 0, 0), (0, 0, 0.5)
+    head_bone = data.edit_bones.new('C_Head')
+    head_bone.head, head_bone.tail = (0, 0, 0.5), (0, 0, 1)
+    head_bone.parent = neck
+    for i, bn in enumerate(face):
+        b = data.edit_bones.new(bn)
+        b.head, b.tail = (i * 0.1, 0, 1), (i * 0.1, 0, 1.2)
+        b.parent = head_bone
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=6)
+    hair = bpy.context.object
+    hair.name = "Hair"
+    hair.parent = root
+    nv = len(hair.data.vertices)
+    groups = {bn: hair.vertex_groups.new(name=bn) for bn in ['C_Neck', 'C_Head'] + face}
+    # Every vertex but 0: C_Neck 0.1, C_Head 0.2 and five face bones at 0.14 each.
+    rest = list(range(1, nv))
+    groups['C_Neck'].add(rest, 0.1, 'REPLACE')
+    groups['C_Head'].add(rest, 0.2, 'REPLACE')
+    for bn in face[:5]:
+        groups[bn].add(rest, 0.14, 'REPLACE')
+    # Vertex 0: face bones only.
+    groups['faceBone_C_Chin'].add([0], 0.6, 'REPLACE')
+    groups['faceBone_L_Cheek'].add([0], 0.4, 'REPLACE')
+    hair.modifiers.new("Armature", 'ARMATURE').object = rig
+    rig.pyn_facebones = True
+
+    BD.ObjectSelect([root, hair, rig], active=True)
+    ensure_sf_geometry_props(bpy.context.selected_objects)
+    bpy.ops.export_scene.pynifly(filepath=outfile, target_game="SF", intuit_defaults=False)
+
+    assert TT.is_true(os.path.exists(outfile_fb), "wrote the facebones companion")
+    plain_shape = pyn.NifFile(outfile).shapes[0]
+    assert TT.is_eq(sorted(plain_shape.bone_names), ['C_Head', 'C_Neck'],
+                    "the plain nif is skinned to skeleton bones only")
+
+    # The weights are in the external .mesh, in geometries/ beside meshes/.
+    geodir = os.path.join(os.path.dirname(os.path.dirname(outfile)), 'geometries')
+    with open(os.path.join(geodir, plain_shape.mesh_paths()[0] + '.mesh'), 'rb') as f:
+        assert TT.is_true(plain_shape.load_mesh(f.read(), 0), "the plain .mesh loads")
+    per_vert = {}
+    for bone, lst in plain_shape.bone_weights.items():
+        for vi, w in lst:
+            if w > 0:
+                per_vert.setdefault(vi, {})[bone] = w
+    assert TT.is_eq(len(per_vert), len(plain_shape.verts), "every plain vertex is weighted")
+    sums = sorted({round(sum(w.values()), 2) for w in per_vert.values()})
+    assert TT.is_eq(sums, [1.0], "every plain vertex's weights sum to 1")
+    kinds = sorted({tuple(sorted((b, round(x, 2)) for b, x in w.items()))
+                    for w in per_vert.values()})
+    assert TT.is_eq(kinds, [(('C_Head', 0.67), ('C_Neck', 0.33)), (('C_Head', 1.0),)],
+                    "shared vertices renormalize C_Neck/C_Head; the face-only one folds to C_Head")
+
+    fb_shape = pyn.NifFile(outfile_fb).shapes[0]
+    assert TT.is_true([b for b in fb_shape.bone_names if b.startswith('faceBone_')],
+                      "the facebones nif keeps its face bones")
+
+
+@TT.category('STARFIELD')
 def TEST_SF_FACEBONES_FLAG_OFF():
     """An armature marked NOT facebones is an ordinary armature even though its bone names say
     otherwise: the shape is skinned to it in the plain nif, and no companion is written."""

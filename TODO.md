@@ -1,5 +1,26 @@
 # PyNifly TODO
 
+## FO4 `_faceBones` CustomizationRemap blocks (discussion #411)
+
+**Status:** STASHED 2026-12-24 (`docs/plan_fo4_customization_remap.md`). Step 1 (plain nifs
+without face bones, FO4 and Starfield) is built on branch `facebones-plain-weights` and not
+merged. The FO4 blocks are not started. It waits for Bad Dog's in-game smoke test, after the
+current Starfield work. Vanilla `_faceBones` shapes carry NiBinaryExtraData holding the sibling plain
+nif's skin weights (CustomizationRemapData) and the plain bones the facebones list lacks
+(CustomizationRemapNewBonesData). PyNifly drops them on import and never writes them. Found on
+the way: a plain nif exported from a facebones mesh gets the facebones weights, Blender-named
+`skin_bone_*` bones included.
+
+## Skinned trees: repeated bone names with different binds (#455)
+
+**Status:** open; diagnosed 2026-12-23, not started. Vanilla `treeaspen01.nif` (Skyrim SE): one
+shape lists TrunkBone/BranchBone01-03 three times over three partitions, each copy with its own
+bind translation (TrunkBone 241.9 / 1017.9 / 16.0 along the trunk). Blender keeps one bind per
+name, so export moves two of the three segments. Proposed fix: on import, rebase each later
+copy's vertices onto the first copy's bind (v' = bind_first^-1 * bind_k * v) and merge the
+groups. First check that each vertex is weighted within one copy only. Repro and scripts:
+`C:/tmp/issue455/`. Test-first with the tree as a fixture.
+
 ## FO4 compound collision: regenerate the BVH tree -- DONE (phase 8, 2026-11-26)
 
 Export builds every compound body from Blender, its `hknpDynamicCompoundShapeData` tree

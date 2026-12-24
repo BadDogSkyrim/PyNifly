@@ -103,6 +103,43 @@ def trim_weights(weights, arma, max_weights=4, bone_names=None):
         return dict(weights)
 
 
+def plain_weights(weights, arma, bone_names):
+    """A vertex's weights for the plain nif of a facebones pair: no face bones, which the plain
+    skeleton doesn't have. They're dropped before the influences are chosen, or they'd crowd the
+    skeleton bones out of the 4 slots. A vertex weighted to face bones only takes their weights
+    to each face bone's nearest non-face ancestor (HEAD, as a rule), so it stays weighted; one
+    with no such ancestor keeps its face bones. Groups that aren't bones pass through.
+        weights = [(group_name, weight), ...]"""
+    face, skel, other = [], [], []
+    for nm, w in weights:
+        if nm not in bone_names:
+            other.append((nm, w))
+        elif nm.startswith(BD.FACEBONE_PREFIXES):
+            face.append((nm, w))
+        else:
+            skel.append((nm, w))
+    if not face:
+        return weights
+    if any(w > 0 for _, w in skel):
+        return skel + other
+    folded = {}
+    for nm, w in face:
+        b = arma.data.bones[nm].parent
+        while b is not None and b.name.startswith(BD.FACEBONE_PREFIXES):
+            b = b.parent
+        target = b.name if b is not None else nm
+        folded[target] = folded.get(target, 0.0) + w
+    return list(folded.items()) + other
+
+
+def renormalized(weights, bone_names):
+    """`weights` ({group: weight}) with the bone weights scaled to sum to 1; other groups as is."""
+    total = sum(w for nm, w in weights.items() if nm in bone_names)
+    if total <= 0 or abs(total - 1.0) < 1e-6:
+        return weights
+    return {nm: (w / total if nm in bone_names else w) for nm, w in weights.items()}
+
+
 def nif_root_above(obj):
     """The nif root (pynRoot) `obj` sits under, reached through nodes and armatures only, or None.
     A mesh in the way stops the walk: a shape parented to another mesh belongs to its own export,
@@ -141,12 +178,15 @@ def has_uniform_scale(obj):
     return NearEqual(obj.scale[0], obj.scale[1]) and NearEqual(obj.scale[1], obj.scale[2])
 
 
-def extract_vert_info(obj, mesh, arma, target_key='', scale_factor=1.0, max_weights=4):
+def extract_vert_info(obj, mesh, arma, target_key='', scale_factor=1.0, max_weights=4,
+                      plain_of_pair=False):
     """Returns 3 lists of equal length with one entry each for each vertex
     *   verts = [(x, y, z)... ] - base or as modified by target-key if provided
     *   weights = [{group-name: weight}... ] - 1:1 with verts list
     *   dict = {shape-key: [verts...], ...} - verts list for each shape which is valid for export.
             shape-key is the blender name.
+    plain_of_pair: writing the plain nif of a facebones pair, so face bones come out of the
+        weights (plain_weights) and each vertex's bone weights are renormalized.
         """
     weights = []
     morphdict = {}
@@ -186,7 +226,12 @@ def extract_vert_info(obj, mesh, arma, target_key='', scale_factor=1.0, max_weig
             if vgn.startswith('*'):
                 continue                    # the user's own helper, as with shape keys
             vert_weights.append([vgn, vg.weight])
-        weights.append(trim_weights(vert_weights, arma, max_weights, bone_names))
+        if plain_of_pair and arma:
+            vert_weights = plain_weights(vert_weights, arma, bone_names)
+            weights.append(renormalized(
+                trim_weights(vert_weights, arma, max_weights, bone_names), bone_names))
+        else:
+            weights.append(trim_weights(vert_weights, arma, max_weights, bone_names))
 
     if msk:
         # We return shape key locations for all interesting shape keys.
@@ -1722,8 +1767,11 @@ class NifExporter:
             max_weights = recorded if recorded > 0 else SF_MAX_WEIGHTS_PER_VERTEX
             if 0 < recorded and arma is not None:
                 self._warn_dropped_weights(obj, editmesh, arma, recorded)
+        # The plain nif of a facebones pair skins to the plain skeleton, which has no face bones.
+        plain_of_pair = (getattr(self, 'file_suffix', '') == '' and self.facebones is not None)
         verts, weights_by_vert, morphdict \
-            = extract_vert_info(obj1, editmesh, arma, target_key, self.scale, max_weights)
+            = extract_vert_info(obj1, editmesh, arma, target_key, self.scale, max_weights,
+                                plain_of_pair=plain_of_pair)
     
         # Pull out vertex colors first because trying to access them later crashes
         bpy.ops.object.mode_set(mode = 'OBJECT') # Required to get vertex colors
