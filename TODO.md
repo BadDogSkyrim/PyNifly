@@ -19,7 +19,7 @@ bind translation (TrunkBone 241.9 / 1017.9 / 16.0 along the trunk). Blender keep
 name, so export moves two of the three segments. Proposed fix: on import, rebase each later
 copy's vertices onto the first copy's bind (v' = bind_first^-1 * bind_k * v) and merge the
 groups. First check that each vertex is weighted within one copy only. Repro and scripts:
-`C:/tmp/issue455/`. Test-first with the tree as a fixture.
+`C:/Modding/Wright/issue455_tree_binds/`. Test-first with the tree as a fixture.
 
 ## FO4 compound collision: regenerate the BVH tree -- DONE (phase 8, 2026-11-26)
 

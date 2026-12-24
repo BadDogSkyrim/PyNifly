@@ -136,7 +136,7 @@ Bad Dog, 2026-12-24:
 - Face-only vertices must be weighted to something; folding is right.
 - The in-game check comes after the work, and it's a blocker.
 
-Evidence (scripts in `C:/tmp/disc411/`):
+Evidence (scripts in `C:/Modding/Wright/fo4_customization_remap/`):
 - `sibling.py`: the remap equals the plain nif, 479/479 shapes.
 - `renorm.py`: dropping face bones and renormalizing matches 8/479; `fold.py`: folding into
   ancestors matches 8/479.
