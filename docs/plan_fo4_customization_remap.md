@@ -1,12 +1,11 @@
 # Plan: plain nifs free of face bones, and FO4's CustomizationRemap blocks (discussion #411)
 
-**Status: STASHED 2026-12-24.**
-- Step 1 (plain nif without face bones) is built on branch `facebones-plain-weights`, with
-  TEST_FACEBONES_PLAIN_NIF_HAS_NO_FACE_BONES and TEST_SF_FACEBONES_PLAIN_NIF_HAS_NO_FACE_BONES.
-  The full suite passed (406/406). It is not merged.
-- Steps 2-3 (the FO4 blocks) aren't started.
-- Bad Dog: nothing ships until he has smoke-tested in game, and FO4 waits until he's out of the
-  current Starfield work.
+**Status, 2026-12-24:**
+- **Step 1 is DONE and on main** (build 90): plain nifs without face bones, FO4 and Starfield.
+  Tests: TEST_FACEBONES_PLAIN_NIF_HAS_NO_FACE_BONES and TEST_SF_FACEBONES_PLAIN_NIF_HAS_NO_FACE_BONES.
+  The full suite passed (406/406). Bad Dog: "This fix is real."
+- **Steps 2-3 (the FO4 blocks) are PARKED** until he's out of the current Starfield work. They don't
+  ship until he has smoke-tested them in game.
 
 The earlier answers and the evidence are in the appendix.
 

@@ -2,10 +2,10 @@
 
 ## FO4 `_faceBones` CustomizationRemap blocks (discussion #411)
 
-**Status:** STASHED 2026-12-24 (`docs/plan_fo4_customization_remap.md`). Step 1 (plain nifs
-without face bones, FO4 and Starfield) is built on branch `facebones-plain-weights` and not
-merged. The FO4 blocks are not started. It waits for Bad Dog's in-game smoke test, after the
-current Starfield work. Vanilla `_faceBones` shapes carry NiBinaryExtraData holding the sibling plain
+**Status:** PARKED 2026-12-24 (`docs/plan_fo4_customization_remap.md`). Step 1 (plain nifs
+without face bones, FO4 and Starfield) is DONE on main, build 90. The FO4 blocks (steps 2-3) are
+not started. They wait until Bad Dog is out of the current Starfield work, and ship only after his
+in-game smoke test. Vanilla `_faceBones` shapes carry NiBinaryExtraData holding the sibling plain
 nif's skin weights (CustomizationRemapData) and the plain bones the facebones list lacks
 (CustomizationRemapNewBonesData). PyNifly drops them on import and never writes them. Found on
 the way: a plain nif exported from a facebones mesh gets the facebones weights, Blender-named
