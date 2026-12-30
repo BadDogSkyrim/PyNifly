@@ -1397,6 +1397,15 @@ def TEST_SPLINE_ROTATION_BITS():
     assert TT.is_eq(anim_skyrim.load_skyrim_animation(out).rot_quant, 2, "Skyrim 48-bit written")
 
 
+def TEST_40BIT_QUAT_ZERO():
+    """Havok stores a zero component of a 40-bit rotation as 2047, so no rotation is
+    2047, 2047, 2047 with w left out."""
+    raw = (2047 | 2047 << 12 | 2047 << 24 | 3 << 36).to_bytes(5, "little")
+    q, _ = anim_fo4._read_40bit_quat(raw, 0)
+    assert TT.is_equiv(q, (0.0, 0.0, 0.0, 1.0), "no rotation read", e=1e-6)
+    assert TT.is_eq(anim_fo4._write_40bit_quat([0.0, 0.0, 0.0, 1.0]), raw, "no rotation written")
+
+
 def TEST_SKYRIM_REFERENCE_FRAME_ROUNDTRIP():
     """Skyrim keeps root motion in the behaviour project, except for dragon flight, whose
     HKX has a reference frame like FO4's. A vertical takeoff rises 2048 units. It reads,
@@ -1439,6 +1448,7 @@ ALL_TESTS = [
     TEST_FO4_ROOT_MOTION_NO_ROOT_TRACK,
     TEST_FO4_SYNC_OFFSET_ROUNDTRIP,
     TEST_SPLINE_ROTATION_BITS,
+    TEST_40BIT_QUAT_ZERO,
     TEST_ANIM_BLOCK_OVERLAP,
     TEST_SKYRIM_FLOAT_TRACKS,
     TEST_READ_FO4_ANIM,

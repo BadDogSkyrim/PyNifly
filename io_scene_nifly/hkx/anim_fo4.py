@@ -275,7 +275,7 @@ def _read_40bit_quat(data, offset):
     a = (raw >> 0) & 0xFFF
     b = (raw >> 12) & 0xFFF
     c = (raw >> 24) & 0xFFF
-    vals = [(v - 2049) * FRACTAL for v in (a, b, c)]
+    vals = [(v - 2047) * FRACTAL for v in (a, b, c)]
     sum_sq = sum(v * v for v in vals)
     w = math.sqrt(max(0, 1.0 - sum_sq))
     if (raw >> 38) & 1:
@@ -1547,8 +1547,8 @@ def _write_40bit_quat(q) -> bytes:
     # The 3 stored components (excluding the largest)
     vals = [q[j] for j in range(4) if j != shift]
 
-    # Quantize: value = (raw - 2049) * FRACTAL → raw = value / FRACTAL + 2049
-    raw = [min(0xFFF, max(0, int(round(v / FRACTAL + 2049)))) for v in vals]
+    # Quantize: value = (raw - 2047) * FRACTAL → raw = value / FRACTAL + 2047
+    raw = [min(0xFFF, max(0, int(round(v / FRACTAL + 2047)))) for v in vals]
 
     packed = (raw[0] & 0xFFF) | ((raw[1] & 0xFFF) << 12) | ((raw[2] & 0xFFF) << 24)
     packed |= (shift & 3) << 36
